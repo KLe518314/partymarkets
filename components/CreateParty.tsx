@@ -48,13 +48,23 @@ export default function CreateParty() {
       const name = partyName(draft.name);
       const commitDurationSecs = Math.max(60, commitHours * 3600);
       if (kind === "vault") {
-        const { vaultId, vaultPda, signature } = await client.send.createVault({
-          name, commitDurationSecs, marketDurationSecs: draft.durationSecs, minTotalUsdc: minTotal,
-        });
-        saveMyParty({ kind: "vault", id: vaultId, pda: vaultPda, name, createdAt: Date.now() });
-        setDone(`Vault #${vaultId} created ✓`);
-        router.push(`/vault/${vaultId}`);
-        void signature;
+        if (draft.outcomes.length > 2) {
+          const { vaultId, vaultPda, signature } = await client.send.createVaultGroup({
+            name, legNames: draft.outcomes, commitDurationSecs, marketDurationSecs: draft.durationSecs, minTotalUsdc: minTotal,
+          });
+          saveMyParty({ kind: "group", id: vaultId, pda: vaultPda, name, createdAt: Date.now() });
+          setDone(`Group vault #${vaultId} created ✓`);
+          router.push(`/group/${vaultId}`);
+          void signature;
+        } else {
+          const { vaultId, vaultPda, signature } = await client.send.createVault({
+            name, commitDurationSecs, marketDurationSecs: draft.durationSecs, minTotalUsdc: minTotal,
+          });
+          saveMyParty({ kind: "vault", id: vaultId, pda: vaultPda, name, createdAt: Date.now() });
+          setDone(`Vault #${vaultId} created ✓`);
+          router.push(`/vault/${vaultId}`);
+          void signature;
+        }
       } else if (kind === "bet") {
         const { vaultId, betVaultPda, signature } = await client.send.createBetVault({
           name, commitDurationSecs, marketDurationSecs: draft.durationSecs, minTotal,
@@ -114,7 +124,7 @@ export default function CreateParty() {
           <p className="muted small">{draft.resolution}</p>
           {draft.warnings.map((w) => <p key={w} className="muted small">⚠️ {w}</p>)}
           {draft.outcomes.length > 2 && (
-            <p className="muted small">Multi-outcome ({draft.outcomes.join(", ")}) detected — v1 opens this as YES/NO; group vaults are a stretch goal before submission.</p>
+            <p className="muted small">Multi-outcome detected ({draft.outcomes.join(", ")}) — this opens as a <strong>Group Vault</strong>: friends commit to a leg each, and every leg launches as its own market.</p>
           )}
           <div className="row">
             <div>

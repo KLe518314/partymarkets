@@ -45,7 +45,7 @@ export default function PartyLists() {
         <div className="grid">
           {mine.map((p) => (
             <a key={`${p.kind}-${p.id}`} href={`/${p.kind}/${p.id}`} className="card" style={{ textDecoration: "none", color: "inherit" }}>
-              <span className="tag">{p.kind === "vault" ? "🎉 Crowd Vault" : p.kind === "bet" ? "⚔️ 1v1 Bet" : "⚡ Market"}</span>
+              <span className="tag">{p.kind === "vault" ? "🎉 Crowd Vault" : p.kind === "bet" ? "⚔️ 1v1 Bet" : p.kind === "group" ? "🏆 Group Vault" : "⚡ Market"}</span>
               <h3>{p.name}</h3>
               <p className="muted small">#{p.id} · {new Date(p.createdAt).toLocaleString()}</p>
             </a>
