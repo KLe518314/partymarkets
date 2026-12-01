@@ -19,6 +19,9 @@ const PROGRAM_ID = new PublicKey("GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y")
 const USDC_MINT = new PublicKey("3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ");
 const WALLET_FILE = process.env.WALLET || "../verify/pm-amm-quickstart/devnet-wallet2.json";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// The SDK returns PDAs as base58 strings in some results but its methods
+// need PublicKey objects (market.toBuffer). Normalise everywhere.
+const pk = (x) => (x instanceof PublicKey ? x : new PublicKey(x));
 
 async function main() {
   const conn = new Connection(RPC, "confirmed");
@@ -34,27 +37,34 @@ async function main() {
   const client = PmAmmClient.fromProvider(provider, PROGRAM_ID, USDC_MINT);
   const out = { createdAt: new Date().toISOString(), wallet: kp.publicKey.toBase58(), parties: [] };
 
-  // 1. Instant market
-  const m1 = await client.send.createMarket({ name: "Will BTC top $200k by Dec 31?", durationSecs: 7 * 86_400, initialPriceBps: 5000, depositUsdc: 50 });
-  console.log("instant market", JSON.stringify(m1));
+  // 1. Instant market (resume a market created by a crashed run if given:
+  //    RESUME_MARKET_PDA=<base58> RESUME_MARKET_ID=<number>)
+  let m1;
+  if (process.env.RESUME_MARKET_PDA && process.env.RESUME_MARKET_ID) {
+    m1 = { marketId: Number(process.env.RESUME_MARKET_ID), marketPda: process.env.RESUME_MARKET_PDA, signature: "(created by earlier run)" };
+    console.log("resuming instant market", JSON.stringify(m1));
+  } else {
+    m1 = await client.send.createMarket({ name: "Will BTC top $200k by Dec 31?", durationSecs: 7 * 86_400, initialPriceBps: 5000, depositUsdc: 50 });
+    console.log("instant market", JSON.stringify(m1));
+  }
   out.parties.push({ kind: "market", name: "Will BTC top $200k by Dec 31?", ...m1 });
-  await client.send.swap(m1.marketPda, "usdcToYes", 5_000_000, 4_000_000);
+  await client.send.swap(pk(m1.marketPda), "usdcToYes", 5_000_000, 4_000_000);
   console.log("bought 5 YES on market 1");
 
   // 2. Crowd vault (commit 180 s, then launch in this run)
   const v = await client.send.createVault({ name: "Will SOL pass $300 in 7 days?", commitDurationSecs: 180, marketDurationSecs: 7 * 86_400, minTotalUsdc: 50 });
   console.log("vault", JSON.stringify(v));
   out.parties.push({ kind: "vault", name: "Will SOL pass $300 in 7 days?", ...v });
-  await client.send.vaultCommit(v.vaultPda, "yes", 25);
-  await client.send.vaultCommit(v.vaultPda, "no", 25);
+  await client.send.vaultCommit(pk(v.vaultPda), "yes", 25);
+  await client.send.vaultCommit(pk(v.vaultPda), "no", 25);
   console.log("committed 25 YES + 25 NO to vault (target 50 met)");
 
   // 3. 1v1 bet vault (commit 180 s, launch + resolve later via the UI)
   const b = await client.send.createBetVault({ name: "Lakers win tonight?", commitDurationSecs: 180, marketDurationSecs: 86_400, minTotal: 10, lpBps: 5000 });
   console.log("bet vault", JSON.stringify(b));
   out.parties.push({ kind: "bet", name: "Lakers win tonight?", ...b });
-  await client.send.betCommit(b.betVaultPda, "yes", 10);
-  await client.send.betCommit(b.betVaultPda, "no", 10);
+  await client.send.betCommit(pk(b.betVaultPda), "yes", 10);
+  await client.send.betCommit(pk(b.betVaultPda), "no", 10);
   console.log("bet 10 YES + 10 NO (pot 20, odds 50/50)");
 
   // 4. Multi-outcome group (instant, no vault)
@@ -65,17 +75,17 @@ async function main() {
   // Wait out the 180 s commit windows, then launch both vaults.
   console.log("waiting 190 s for commit windows to close…");
   await sleep(190_000);
-  const launched = await client.send.launchVaultMarket(v.vaultPda);
+  const launched = await client.send.launchVaultMarket(pk(v.vaultPda));
   console.log("launched vault market", JSON.stringify(launched));
   out.parties.push({ kind: "market", name: "Will SOL pass $300 in 7 days? (vault-launched)", ...launched });
-  const launchedBet = await client.send.launchBetVault(b.betVaultPda);
+  const launchedBet = await client.send.launchBetVault(pk(b.betVaultPda));
   console.log("launched bet market", JSON.stringify(launchedBet));
   out.parties.push({ kind: "market", name: "Lakers win tonight? (bet-launched)", ...launchedBet });
 
   // Raw reads (verifies display units: totals are raw 6-dp micro units).
-  const vaultAcc = await client.fetchVault(v.vaultPda);
+  const vaultAcc = await client.fetchVault(pk(v.vaultPda));
   console.log("vault raw yesTotal/noTotal/minTotal:", vaultAcc.yesTotal.toString(), vaultAcc.noTotal.toString(), vaultAcc.minTotal.toString());
-  const betAcc = await client.fetchBetVault(b.betVaultPda);
+  const betAcc = await client.fetchBetVault(pk(b.betVaultPda));
   console.log("bet raw yesTotal/noTotal/minTotal:", betAcc.yesTotal.toString(), betAcc.noTotal.toString(), betAcc.minTotal.toString());
 
   fs.writeFileSync("./seed.json", JSON.stringify(out, null, 2));

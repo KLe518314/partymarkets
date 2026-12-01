@@ -1,0 +1,52 @@
+{
+  "createdAt": "2026-12-01T18:08:10.485Z",
+  "wallet": "7eNjo6acoJTs3bMgrSCu2H919TbttEvWjEtjiVR99ttN",
+  "parties": [
+    {
+      "kind": "market",
+      "name": "Will BTC top $200k by Dec 31?",
+      "marketId": 54756521317439,
+      "marketPda": "2DqHW1HceNdgSa8DWiMyAhWVEPb3b9GwYzxHRpCD8VX5",
+      "signature": "(created by earlier run)"
+    },
+    {
+      "kind": "vault",
+      "name": "Will SOL pass $300 in 7 days?",
+      "vaultId": 276664887755615,
+      "vaultPda": "E3WtNLD6YJjpNApzSYLn8RN7qWTPCNR5xKabCSH3aWHk",
+      "signature": "2dKdJsi3YZnk68wqsiVL4HfAaazNiLNwgrYtKr9HSi4LiDtWPuKdBZ8pkkPaGtqcsoNqRTDNWWt6YkeknAtFTJJs"
+    },
+    {
+      "kind": "bet",
+      "name": "Lakers win tonight?",
+      "vaultId": 71128124492474,
+      "betVaultPda": "ALH2HXTDDbY4hwmgUgxbcooc91uxAvQ8BBZJF3ZJ8XBU",
+      "signature": "5aKmSLBzzPXRWCxMTsPVoDfXqdPiJVA37gzRsyMgT8B4KSt4bsfD4k1C2PthosmfRqx8Mu9wbJK1PAWZFmucBjkf"
+    },
+    {
+      "kind": "group",
+      "name": "Who wins the weekend?",
+      "groupId": 267174736523680,
+      "groupPda": "3eYJbu8kdzifEC4jkNMFN6227FYK7deWECcZW7YVm4Zq",
+      "legMarketIds": [
+        77404116662840,
+        217738749623797,
+        125995792219116
+      ]
+    },
+    {
+      "kind": "market",
+      "name": "Will SOL pass $300 in 7 days? (vault-launched)",
+      "marketId": 101427471786799,
+      "marketPda": "MwUmnPFbZYcJ9NfGPKbrB5jLRQiMTwoqM1G7xzynFhS",
+      "signature": "4dGbxAYJFjRCfwDJ5MfgQ4AH2Vivs9eHHrqz49vfXfoxjmMxgDfbyaoPoU59NhJL86esbZmAxSN3FPZF6BKMAGv2"
+    },
+    {
+      "kind": "market",
+      "name": "Lakers win tonight? (bet-launched)",
+      "marketId": 231429796908274,
+      "marketPda": "3YX9iEQbxMTowpR6cLcMkvZ9Y7WVihrP3cKPJEDgVVtn",
+      "signature": "2u3VdWDgQ9YxwGVsLhu2CDnGcpHzN1MZN8Sxtfca25ewGcYWS8kzmH5zWFFizH4c9iTFzMKwgb5GbHnKLMnFVRfo"
+    }
+  ]
+}
