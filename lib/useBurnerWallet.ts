@@ -20,6 +20,7 @@ import {
   getBalances,
   importBurner,
   loadOrCreateBurner,
+  LOW,
   resetBurner,
 } from "./burner";
 
@@ -42,16 +43,23 @@ export function useBurnerWallet(opts: { storageKey?: string; rpc?: string } = {}
   );
 
   // Fund on first load (and whenever the wallet changes), if it is low.
+  // "Ready" means the wallet can actually transact: enough mUSDC AND enough
+  // SOL for fees. A wallet with 0 SOL is not ready — it would fail every
+  // trade with a cryptic error, so we say so plainly instead.
   useEffect(() => {
     if (!keypair) return;
     let cancelled = false;
     setStatus("funding");
-    ensureFunded(connection, keypair.publicKey).then(({ balances, fund }) => {
+    ensureFunded(connection, keypair.publicKey).then(({ balances, fund, sponsorReason }) => {
       if (cancelled) return;
       setBalances(balances);
-      const empty = balances.sol === 0 || balances.usdc === 0;
-      if (fund && !fund.funded && empty) {
-        setError(fund.reason);
+      const shortSol = balances.sol < LOW.sol;
+      const shortUsdc = balances.usdc < LOW.usdc;
+      if (shortSol || shortUsdc) {
+        const reasons: string[] = [];
+        if (shortSol) reasons.push(sponsorReason ?? "No devnet SOL for fees — the pm-AMM faucet's SOL reserve is dry. Tap “Get gas” below, or top up at faucet.solana.com.");
+        if (shortUsdc) reasons.push(fund && !fund.funded ? fund.reason : "No mUSDC yet — the faucet may rate-limit (1 claim per wallet per hour).");
+        setError(reasons.join(" "));
         setStatus("error");
       } else {
         setError(null);

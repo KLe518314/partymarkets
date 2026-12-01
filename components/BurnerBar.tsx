@@ -54,7 +54,7 @@ export default function BurnerBar() {
         <div className="row" style={{ flex: "0 0 auto" }}>
           {balances && balances.sol < 0.01 && (
             <button className="secondary" onClick={askSponsor} disabled={funding}>
-              {funding ? "Asking…" : "Get gas (0.02 SOL)"}
+              {funding ? "Asking…" : "Get gas (0.05 SOL)"}
             </button>
           )}
           <button className="ghost" onClick={() => { navigator.clipboard?.writeText(exportKey() ?? ""); setFundMsg("Wallet key copied — import it in Phantom to keep this wallet."); }}>Copy key</button>

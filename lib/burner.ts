@@ -3,8 +3,11 @@
  * wallet extension and no devnet setup.
  *
  * On first load, a keypair is created in the browser (localStorage) and funded
- * by the pm-AMM faucet (1,000 mUSDC + a little devnet SOL for fees). The
- * returned client signs with it directly — no popups.
+ * by the pm-AMM faucet (1,000 mUSDC). The faucet's SOL reserve is currently
+ * dry (solSkipped: "reserve", verified 2026-12-02), so devnet SOL for fees
+ * comes from our gas sponsor (`/api/fund`, 0.05 SOL per wallet per day) —
+ * `ensureFunded` tries the sponsor automatically when SOL is low, and the
+ * wallet is only "ready" once it can actually pay a fee.
  *
  * DEVNET ONLY: the secret key lives in localStorage. Never use this pattern
  * with real funds; for mainnet, use a real wallet or an embedded-wallet
@@ -121,12 +124,48 @@ export async function fundBurner(connection: Connection, owner: PublicKey): Prom
 /** Below these, `ensureFunded` asks the faucet for a top-up. */
 export const LOW = { sol: 0.003, usdc: 10 };
 
-/** Fund the wallet if it is low on SOL or mUSDC. */
+/** Ask our gas sponsor (/api/fund) for 0.05 devnet SOL. Never throws. */
+export async function fundGasFromSponsor(owner: PublicKey): Promise<{ ok: boolean; reason?: string; signature?: string }> {
+  try {
+    const res = await fetch("/api/fund", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ wallet: owner.toBase58() }),
+    });
+    const body = await res.json();
+    return body.sponsored ? { ok: true, signature: body.signature } : { ok: false, reason: body.reason ?? "Gas sponsor unavailable" };
+  } catch {
+    return { ok: false, reason: "Gas sponsor unreachable" };
+  }
+}
+
+// One sponsor attempt per wallet per page session — the server also caps at
+// 1 grant per wallet per 24h and 20 grants per day, so a repeat is harmless,
+// but there is no reason to ask twice.
+const sponsorTried = new Set<string>();
+
+/**
+ * Fund the wallet if it is low on SOL or mUSDC.
+ * Order: pm-AMM faucet for mUSDC first, then the gas sponsor for SOL — the
+ * faucet's SOL reserve is dry, so without the sponsor a "funded" wallet
+ * would still have 0 SOL and could not transact.
+ */
 export async function ensureFunded(connection: Connection, owner: PublicKey) {
   const before = await getBalances(connection, owner);
   if (before.sol >= LOW.sol && before.usdc >= LOW.usdc) return { balances: before, fund: null };
   const fund = await fundBurner(connection, owner);
-  return { balances: fund.funded ? await getBalances(connection, owner) : before, fund };
+  let balances = fund.funded ? await getBalances(connection, owner) : before;
+  let sponsorReason: string | undefined;
+  if (balances.sol < LOW.sol && !sponsorTried.has(owner.toBase58())) {
+    sponsorTried.add(owner.toBase58());
+    const sponsor = await fundGasFromSponsor(owner);
+    if (sponsor.ok) {
+      balances = await getBalances(connection, owner);
+    } else {
+      sponsorReason = sponsor.reason;
+    }
+  }
+  return { balances, fund, sponsorReason };
 }
 
 // ---- signing client -------------------------------------------------------

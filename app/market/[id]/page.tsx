@@ -27,6 +27,32 @@ export default function MarketPage() {
   const [busy, setBusy] = useState("");
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
+  const [source, setSource] = useState("");
+  const [resolution, setResolution] = useState<{ side: string; source: string; at: number } | null>(null);
+
+  const resolutionKey = `partymarkets-resolution-${marketId}`;
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(resolutionKey);
+      if (saved) setResolution(JSON.parse(saved));
+    } catch { /* no record yet */ }
+  }, [resolutionKey]);
+
+  const sourceOk = /^https?:\/\/.+\..+/.test(source.trim());
+
+  async function resolve(side: "yes" | "no") {
+    if (!client || !pda || !sourceOk) return;
+    setBusy("Resolving…"); setErr(""); setMsg("");
+    try {
+      const sig = await client.send.resolveMarket(pda, side);
+      const record = { side: side.toUpperCase(), source: source.trim(), at: Date.now() };
+      try { localStorage.setItem(resolutionKey, JSON.stringify(record)); } catch { /* record is a nicety */ }
+      setResolution(record);
+      setMsg(`Resolved ${record.side} ✓ — source recorded below. ${solscanTx(sig)}`);
+      await load(); await loadBalances(); await refreshWallet();
+    } catch (e) { setErr(readableError(e)); }
+    finally { setBusy(""); }
+  }
 
   const ro = useMemo(() => readOnlyClient(), []);
   const pda = useMemo(() => {
@@ -133,16 +159,24 @@ export default function MarketPage() {
             <div className="card">
               <h3 style={{ marginTop: 0 }}>Resolved — claim your winnings</h3>
               <p className="muted">1 winning token = 1 mUSDC. Losing tokens are worth $0.</p>
+              {resolution ? (
+                <p className="small">Resolved {resolution.side} by the creator on {new Date(resolution.at).toLocaleString()} — source: <a href={resolution.source} target="_blank" rel="noreferrer">{resolution.source}</a></p>
+              ) : (
+                <p className="muted small">No source was recorded for this resolution (the program stores no source field — it lives in the creator&apos;s browser record). Check the creator&apos;s own post if you need the evidence.</p>
+              )}
               <button disabled={!!busy || status !== "ready"} onClick={() => client && act("Claim winnings", () => client.send.claimWinnings(pda))}>Claim winnings</button>
             </div>
           ) : isAuthority && state?.expired ? (
             <div className="card">
               <h3 style={{ marginTop: 0 }}>You created this market — resolve it</h3>
-              <p className="muted">Resolution is manual: post the public source that decides it, then pick the winner. A 7-day dispute window applies — if anyone disputes with evidence, do not pay out twice; resolve once, honestly.</p>
-              <div className="row">
-                <button className="yes" disabled={!!busy} onClick={() => client && act("Resolve YES", () => client.send.resolveMarket(pda, "yes"))}>Resolve YES</button>
-                <button className="no" disabled={!!busy} onClick={() => client && act("Resolve NO", () => client.send.resolveMarket(pda, "no"))}>Resolve NO</button>
+              <p className="muted">Resolution is final on-chain and there is no undo — winners claim straight from the program. Paste the public source that decides it, so everyone can check your call, then pick the winner. Resolve once, honestly.</p>
+              <label>Public source (required — a news page, score page, official announcement)</label>
+              <input type="url" placeholder="https://…" value={source} onChange={(e) => setSource(e.target.value)} />
+              <div className="row" style={{ marginTop: 12 }}>
+                <button className="yes" disabled={!!busy || !sourceOk} onClick={() => resolve("yes")}>Resolve YES</button>
+                <button className="no" disabled={!!busy || !sourceOk} onClick={() => resolve("no")}>Resolve NO</button>
               </div>
+              {!sourceOk && <p className="muted small">Paste a full https:// link first — a resolution with no checkable source is not a real settlement.</p>}
             </div>
           ) : (
             <p className="muted small">Only the creator can resolve, after expiry. If you opened this from a shared link, trade — the creator settles it.</p>
