@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import { PublicKey } from "@solana/web3.js";
-import type { CommitmentVaultGroupAccount } from "@pm-amm/sdk";
+import type { CommitmentVaultGroupAccount, GroupMarketAccount } from "@pm-amm/sdk";
 import { useBurnerWallet } from "../../../lib/useBurnerWallet";
 import { readOnlyClient, solscanAccount, solscanTx } from "../../../lib/solana";
 import { decodeName, fmtCountdown, fmtTime, readableError } from "../../../lib/format";
@@ -24,7 +24,9 @@ export default function GroupPage() {
   const vaultId = Number(id);
   const { client, status, refresh: refreshWallet } = useBurnerWallet({ storageKey: "partymarkets-burner" });
   const [vault, setVault] = useState<CommitmentVaultGroupAccount | null>(null);
+  const [group, setGroup] = useState<GroupMarketAccount | null>(null);
   const [legMarketIds, setLegMarketIds] = useState<(number | null)[]>([]);
+  const [legMarketNames, setLegMarketNames] = useState<string[]>([]);
   const [loadErr, setLoadErr] = useState("");
   const [amount, setAmount] = useState(10);
   const [busy, setBusy] = useState("");
@@ -35,32 +37,62 @@ export default function GroupPage() {
   const pda = useMemo(() => {
     try { return ro.vaultGroupPda(vaultId); } catch { return null; }
   }, [ro, vaultId]);
+  // Fallback PDA: a group created directly as a Group Market (flows.createGroup),
+  // e.g. seeded group #267174736523680 — it has no Vault Group account.
+  const groupPda = useMemo(() => {
+    try { return ro.groupPda(vaultId); } catch { return null; }
+  }, [ro, vaultId]);
 
   const load = useCallback(async () => {
     if (!pda) return;
     try {
       const v = await ro.fetchVaultGroup(pda);
-      setVault(v);
-      if (!v) {
-        setLoadErr(`Group vault #${vaultId} not found on devnet (yet — it may still be confirming).`);
+      if (v) {
+        setVault(v);
+        setGroup(null);
+        setLoadErr("");
+        if (v.groupMarketInitialized) {
+          try {
+            const g = await ro.fetchGroup(v.groupMarket);
+            const ids: (number | null)[] = [];
+            for (const legPda of g?.legs ?? []) {
+              try {
+                const m = await ro.fetchMarket(legPda);
+                ids.push(m ? Number(m.marketId) : null);
+              } catch { ids.push(null); }
+            }
+            setLegMarketIds(ids);
+          } catch { /* leg links are a nicety */ }
+        }
         return;
       }
-      setLoadErr("");
-      if (v.groupMarketInitialized) {
-        try {
-          const g = await ro.fetchGroup(v.groupMarket);
+      // No Vault Group account — fall back to a directly-created Group Market
+      // (flows.createGroup). Same id, different PDA; render it read-only.
+      if (groupPda) {
+        const g = await ro.fetchGroup(groupPda);
+        if (g) {
+          setGroup(g);
+          setVault(null);
+          setLoadErr("");
           const ids: (number | null)[] = [];
-          for (const legPda of g?.legs ?? []) {
+          const names: string[] = [];
+          for (const legPda of g.legs ?? []) {
             try {
               const m = await ro.fetchMarket(legPda);
               ids.push(m ? Number(m.marketId) : null);
-            } catch { ids.push(null); }
+              names.push(m ? decodeName(m.name as unknown as number[]) : "");
+            } catch { ids.push(null); names.push(""); }
           }
           setLegMarketIds(ids);
-        } catch { /* leg links are a nicety */ }
+          setLegMarketNames(names);
+          return;
+        }
       }
+      setVault(null);
+      setGroup(null);
+      setLoadErr(`Group #${vaultId} not found on devnet (yet — it may still be confirming).`);
     } catch (e) { setLoadErr(readableError(e)); }
-  }, [pda, ro, vaultId]);
+  }, [pda, groupPda, ro, vaultId]);
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
@@ -109,12 +141,48 @@ export default function GroupPage() {
 
   if (!pda || Number.isNaN(vaultId)) return <div className="card">Bad group id.</div>;
 
+  // Group created directly as a Group Market (flows.createGroup): no vault,
+  // no commit/launch flow — read-only view of the name + leg markets.
+  if (group && !vault) {
+    const winner = group.resolved && group.winningLeg >= 0 && group.winningLeg < legMarketNames.length
+      ? legMarketNames[group.winningLeg]
+      : null;
+    return (
+      <div>
+        <p><a href="/">← All parties</a></p>
+        <h1>{decodeName(group.name as unknown as number[]) || `Group #${vaultId}`}</h1>
+        <p>
+          <span className="tag">🏆 Group</span>
+          <span className="tag">{group.resolved ? `Resolved ✓${winner ? ` — ${winner} won` : ""}` : `Live — market ends ${fmtTime(bnNum(group.endTs))}`}</span>
+          <span className="tag">{group.legCount} legs</span>
+        </p>
+        <p className="muted small">
+          Group market #{vaultId} · <a href={solscanAccount(groupPda?.toBase58() ?? "")} target="_blank" rel="noreferrer">view on Solscan (devnet)</a>
+        </p>
+        <div className="card">
+          <h3 style={{ marginTop: 0 }}>Trade the legs</h3>
+          {legMarketNames.map((name, i) => (
+            <p key={i}>
+              <strong>{name || `Leg ${i + 1}`}</strong>
+              {group.resolved && group.winningLeg === i && <> — 🏆 winner</>}
+              {legMarketIds[i] !== null && legMarketIds[i] !== undefined ? (
+                <> · <a href={`/market/${legMarketIds[i]}`}>trade (Market #{legMarketIds[i]})</a></>
+              ) : (
+                <> · <span className="muted">market not found</span></>
+              )}
+            </p>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div>
       <p><a href="/">← All parties</a></p>
       {loadErr && <div className="err">{loadErr}</div>}
       {!vault ? (
-        <div className="card">Loading group vault #{vaultId} from devnet…</div>
+        <div className="card">Loading group #{vaultId} from devnet…</div>
       ) : (
         <>
           <h1>{decodeName(vault.name as unknown as number[]) || `Group #${vaultId}`}</h1>
