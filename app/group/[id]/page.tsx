@@ -76,7 +76,8 @@ export default function GroupPage() {
           setLoadErr("");
           const ids: (number | null)[] = [];
           const names: string[] = [];
-          for (const legPda of g.legs ?? []) {
+          // legs is a fixed-size array — only the first legCount entries are real.
+          for (const legPda of (g.legs ?? []).slice(0, g.legCount)) {
             try {
               const m = await ro.fetchMarket(legPda);
               ids.push(m ? Number(m.marketId) : null);
