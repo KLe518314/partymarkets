@@ -11,8 +11,21 @@ export const USDC_MINT = new PublicKey("3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPU
 export const FAUCET_URL = "https://pm-amm-devnet.vercel.app/api/faucet";
 export const REFERENCE_APP = "https://pm-amm-devnet.vercel.app";
 
+/**
+ * RPC endpoint for browser Connections.
+ *
+ * In the browser this is the same-origin /api/rpc proxy, so the Helius key
+ * stays server-side. web3.js 1.99's Connection constructor rejects a bare
+ * relative URL ("Endpoint URL must start with http: or https:"), so the
+ * absolute same-origin URL is built from window.location.origin.
+ *
+ * During server rendering no RPC request is ever made (calls happen in
+ * effects/callbacks), but the constructor still runs — so on the server this
+ * returns the public devnet endpoint as a never-called placeholder.
+ */
 export function rpcUrl(): string {
-  return process.env.NEXT_PUBLIC_SOLANA_RPC || "https://api.devnet.solana.com";
+  if (typeof window !== "undefined") return `${window.location.origin}/api/rpc`;
+  return "https://api.devnet.solana.com";
 }
 
 export function getConnection(): Connection {

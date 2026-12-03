@@ -12,7 +12,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Connection, Keypair } from "@solana/web3.js";
 import type { PmAmmClient } from "@pm-amm/sdk";
 import {
-  DEVNET,
   type Balances,
   createBurnerClient,
   ensureFunded,
@@ -23,11 +22,15 @@ import {
   LOW,
   resetBurner,
 } from "./burner";
+import { rpcUrl } from "./solana";
 
 export type BurnerStatus = "loading" | "funding" | "ready" | "error";
 
 export function useBurnerWallet(opts: { storageKey?: string; rpc?: string } = {}) {
-  const { storageKey, rpc = DEVNET.rpc } = opts;
+  // Default to the same-origin /api/rpc proxy (see rpcUrl in ./solana):
+  // reads AND writes go through Helius server-side. DEVNET.rpc in burner.ts
+  // is the kit default and would bypass the proxy, so it is not used here.
+  const { storageKey, rpc = rpcUrl() } = opts;
   const connection = useMemo(() => new Connection(rpc, "confirmed"), [rpc]);
   const [keypair, setKeypair] = useState<Keypair | null>(null);
   const [balances, setBalances] = useState<Balances | null>(null);
