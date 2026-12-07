@@ -149,8 +149,8 @@ export function parseSentence(input: string, explicitKind?: PartyKind, now = new
   const name = truncateBytes(question.replace(/[?？]$/, ""));
   const expiryLabel = expiry.found ? `by the parsed expiry (${expiry.days} day${expiry.days > 1 ? "s" : ""})` : "within 7 days";
   const resolution = threshold
-    ? `Resolves YES if ${threshold} is reached ${expiryLabel}, judged on the public price (CoinGecko) at expiry. Creator resolves after expiry and posts the source link; 7-day dispute window.`
-    : `Resolves YES if “${question}” happens ${expiryLabel}, judged on a public source the creator links at resolution. Creator resolves after expiry; 7-day dispute window.`;
+    ? `Resolves YES if ${threshold} is reached ${expiryLabel}, judged on the public price (CoinGecko) at expiry. Creator resolves after expiry and posts the source link; on-chain resolution is final.`
+    : `Resolves YES if “${question}” happens ${expiryLabel}, judged on a public source the creator links at resolution. Creator resolves after expiry; on-chain resolution is final.`;
   return {
     kind,
     name,

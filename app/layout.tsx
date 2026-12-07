@@ -24,7 +24,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               Devnet only. Test mUSDC has no value. pm-AMM on mainnet is an unaudited proof of
               concept with centralised resolution — PartyMarkets does not touch mainnet.
               Market creators resolve their own markets after expiry and must link a public
-              source; a 7-day dispute window applies. No leverage, no yield promises.
+              source; on-chain resolution is final. No leverage, no yield promises.
             </p>
           </footer>
         </main>

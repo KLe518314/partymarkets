@@ -1,8 +1,8 @@
 # PartyMarkets — one sentence opens a prediction market for your friends
 
 > **Hackathon:** Solana Perps and Prediction Markets ($50,000) · submissions close **2026-12-08 16:00 ET / 2026-12-09 05:00 CST** · solo build by KLe518314
-> **Status:** MVP built, `npm run build` green (2026-12-02). On-chain verification waits on devnet SOL — see “Current blocker” below.
-> **Live demo:** _(Vercel URL goes here once deployed)_ · **Devnet only — play money, $0 real value.**
+> **Status:** Live on Solana devnet with seeded instant, Crowd Vault, Bet Vault and Group parties.
+> **Live demo:** https://partymarkets.vercel.app/ · **Demo video:** https://youtu.be/q05IHzeL-jk · **Devnet only — play money, $0 real value.**
 
 ## What it is
 
@@ -30,11 +30,11 @@ And the Commitment Vault is the pm-AMM's own answer to cold start: the crowd fun
 3. Share the party link in any chat. Friends open it, get their own burner wallet, commit YES or NO.
 4. When the target is met, anyone hits **Launch market**. Trade YES/NO, then the creator resolves and winners claim.
 
-## Current blocker (honest)
+## Demo notes
 
-- The pm-AMM faucet's **SOL reserve is dry** (`sol: 0, solSkipped: "reserve"`, verified 2026-12-02 for builder and player roles). New wallets get 1,000 mUSDC but 0 SOL, so they can't pay fees. The app therefore ships a **gas sponsor** (`/api/fund`, server-side builder key, 0.05 SOL per wallet per day, capped) — active once the builder wallet holds devnet SOL.
-- The builder wallet is waiting on devnet SOL from `faucet.solana.com` (browser claim in progress). The seed script (`scripts/seed.cjs`) refuses to half-create parties until ≥0.2 SOL is present, then creates 1 instant market + 1 crowd vault + 1 bet vault + 1 multi-outcome group and launches the vaults.
-- If you open the demo and the wallet shows 0 SOL, tap **Get gas** in the wallet bar; if the sponsor isn't configured yet, top up at `faucet.solana.com`.
+- Seeded parties are linked from the home page and read by known PDA in one batched RPC call; the home page does not scan every pm-AMM market account on devnet.
+- The pm-AMM faucet provides 1,000 mUSDC. A capped **gas sponsor** (`/api/fund`, server-side builder key, 0.05 devnet SOL per wallet per day) covers transaction fees while its devnet balance lasts. If the wallet still shows 0 SOL, tap **Get gas** in the wallet bar or top up at `faucet.solana.com`.
+- Traction day (2026-12-06) produced **zero growth** on the seeded parties: 0 new unique wallets, 0 new trades, 0 new mUSDC volume, 0 new commits and 0 new LP fees. Cumulative seeded activity from 2026-12-02 was 17 transactions, 1 outside wallet, 2 swaps, 9.95 mUSDC swap volume, 4 commits totaling 70 mUSDC, 0 claims and 0.0995 mUSDC creator-half LP fees.
 
 ## Tech
 
@@ -42,30 +42,31 @@ And the Commitment Vault is the pm-AMM's own answer to cold start: the crowd fun
 - `@pm-amm/sdk` on Solana devnet. Program `GV1FMGHRYBjQLaghE5fnGuYCuCcpdt3GD5xEX3TwN16y`, mock USDC `3WQ8hCqTNwjrh8WzE2XyoZoUrd1miPcwWfMkmFPUMEWZ`.
 - Burner wallet kit + `pm-amm-helpers.ts` copied from the official pm-AMM builder kit (`predict-pm-amm.dev`), storage key namespaced to `partymarkets-burner`.
 - Market Agent: deterministic rule parser (`lib/parse.ts`, 7/7 cases verified) with every default labelled in the UI. Optional LLM polish in `/api/parse` runs only when `OPENROUTER_API_KEY` + `OPENROUTER_MODEL` are set; otherwise it honestly reports `llm: false`.
-- Public devnet RPC rate-limits hard: reads are batched (`fetchMarkets`), polling is ≥15 s and pauses when the tab is hidden.
+- Browser RPC goes through the same-origin `/api/rpc` proxy to Helius devnet, keeping the API key server-side. Reads are batched where possible; polling is ≥15 s and pauses when the tab is hidden.
 
 ## Risks, stated plainly
 
 - pm-AMM on mainnet is an unaudited proof of concept with centralised resolution and single-key upgrades. **PartyMarkets does not touch mainnet** and never will without an audit + a real oracle.
-- Resolution today is manual (creator + public source + 7-day dispute window). An oracle adapter (Pyth/Switchboard for price markets) is the next step, not a claimed feature.
-- Devnet is a shared sandbox: the “Live on devnet” list includes other builders' test markets; PartyMarkets parties are the ones in “My parties” or opened from a shared link.
-- Traction numbers in the submission are real devnet numbers from the seed parties + the traction day (2026-12-06) — small, real, not farmed.
+- Resolution today is manual by the creator with a public source link. An oracle adapter (Pyth/Switchboard for price markets) is the next step, not a claimed feature.
+- Devnet is a shared sandbox. The home page shows seeded PartyMarkets examples plus parties bookmarked in your browser; shared links open any party directly.
+- Traction numbers are real devnet numbers, reported exactly as counted — small, real, not farmed.
 
 ## Run it locally
 
 ```bash
-cd partymarkets
 npm install
 npm run dev        # http://localhost:3000
 npm run build && npm start
-# seed demo parties (needs builder SOL — see scripts/seed.cjs)
-WALLET=../verify/pm-amm-quickstart/devnet-wallet2.json node scripts/seed.cjs
+# Optional: seed fresh demo parties with your own devnet wallet
+# (needs at least 0.2 devnet SOL — see scripts/seed.cjs)
+WALLET=/path/to/devnet-wallet.json node scripts/seed.cjs
 ```
 
 ## Repo layout
 
-- `app/` — home, `/market/[id]`, `/vault/[id]`, `/bet/[id]`, `/api/fund` (gas sponsor), `/api/parse`
+- `app/` — home, `/market/[id]`, `/vault/[id]`, `/bet/[id]`, `/group/[id]`, `/api/fund` (gas sponsor), `/api/parse`, `/api/rpc` (Helius devnet proxy)
 - `components/` — `CreateParty`, `PartyLists`, `BurnerBar`
 - `lib/` — `solana.ts` (devnet constants), `parse.ts` (Market Agent), `burner.ts` / `useBurnerWallet.ts` / `pm-amm-helpers.ts` (official pm-AMM kit), `registry.ts`, `format.ts`
-- `scripts/seed.cjs` — seeds the demo parties on devnet
-- `../verify/` — pm-AMM quickstart verification, faucet probes (devnet wallets live here, never in this repo)
+- `scripts/seed.cjs` — seeds demo parties on devnet
+- `seed.json` — seeded party IDs
+- `partymarkets-demo-20261203.mp4` — demo-video backup

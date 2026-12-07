@@ -2,13 +2,62 @@
 import { useEffect, useState } from "react";
 import { readOnlyClient } from "../lib/solana";
 import { loadMyParties, type PartyRef } from "../lib/registry";
-import { decodeName, fmtCountdown, fmtPct } from "../lib/format";
-import { marketState } from "../lib/pm-amm-helpers";
+import { fmtCountdown, fmtPct } from "../lib/format";
+import { fetchMarkets, marketState } from "../lib/pm-amm-helpers";
 
-/** My parties (this browser's registry) + recent live markets on devnet. */
+type DemoParty = {
+  kind: "market" | "vault" | "bet" | "group";
+  id: number;
+  name: string;
+  label: string;
+  marketId?: number;
+};
+
+/**
+ * Seeded judge-facing examples. The home page deliberately reads only these
+ * known market PDAs in one batched call instead of scanning every pm-AMM
+ * market account on devnet.
+ */
+const DEMO_PARTIES: DemoParty[] = [
+  {
+    kind: "market",
+    id: 54756521317439,
+    name: "Will BTC top $200k by Dec 31?",
+    label: "⚡ Instant Market",
+    marketId: 54756521317439,
+  },
+  {
+    kind: "vault",
+    id: 276664887755615,
+    name: "Will SOL pass $300 in 7 days?",
+    label: "🎉 Crowd Vault",
+    marketId: 101427471786799,
+  },
+  {
+    kind: "bet",
+    id: 71128124492474,
+    name: "Lakers win tonight?",
+    label: "⚔️ 1v1 Bet",
+    marketId: 231429796908274,
+  },
+  {
+    kind: "group",
+    id: 267174736523680,
+    name: "Who wins the weekend?",
+    label: "🏆 Group",
+  },
+];
+
+type DemoState = DemoParty & {
+  price?: number;
+  secs?: number;
+  expired?: boolean;
+};
+
+/** My parties (this browser's registry) + seeded demo parties. */
 export default function PartyLists() {
   const [mine, setMine] = useState<PartyRef[]>([]);
-  const [recent, setRecent] = useState<{ id: number; name: string; price: number; secs: number }[]>([]);
+  const [demos, setDemos] = useState<DemoState[]>(DEMO_PARTIES);
   const [note, setNote] = useState("");
 
   useEffect(() => {
@@ -16,22 +65,28 @@ export default function PartyLists() {
     (async () => {
       try {
         const client = readOnlyClient();
-        const all = await client.fetchAllMarkets(443);
+        const withMarkets = DEMO_PARTIES.filter((p) => p.marketId);
+        const markets = await fetchMarkets(
+          client,
+          withMarkets.map((p) => client.marketPda(p.marketId!)),
+        );
         const now = Math.floor(Date.now() / 1000);
-        const live = all
-          .filter((m) => m && m.account.endTs.toNumber() > now)
-          .map((m) => ({ m: m!.account, id: Number(m!.account.marketId) }))
-          .sort((a, b) => b.id - a.id)
-          .slice(0, 8)
-          .map(({ m, id }) => ({
-            id,
-            name: decodeName(m.name as unknown as number[]) || `Market #${id}`,
-            price: marketState(m as never).price,
-            secs: Math.max(m.endTs.toNumber() - now, 0),
-          }));
-        setRecent(live);
+        const byPartyId = new Map<number, Partial<DemoState>>();
+
+        withMarkets.forEach((party, index) => {
+          const market = markets[index];
+          if (!market) return;
+          const endTs = market.endTs.toNumber();
+          byPartyId.set(party.id, {
+            price: marketState(market).price,
+            secs: Math.max(endTs - now, 0),
+            expired: endTs <= now,
+          });
+        });
+
+        setDemos(DEMO_PARTIES.map((party) => ({ ...party, ...byPartyId.get(party.id) })));
       } catch {
-        setNote("Could not list devnet markets right now (public RPC rate-limits). Your parties still work — open one from your list or a shared link.");
+        setNote("Could not refresh demo prices right now. The seeded party links below still open directly.");
       }
     })();
   }, []);
@@ -53,22 +108,23 @@ export default function PartyLists() {
         </div>
       )}
 
-      <h2>Live on devnet right now</h2>
+      <h2>Seeded demo parties</h2>
       {note && <p className="muted small">{note}</p>}
-      {recent.length === 0 ? (
-        <p className="muted">No live markets found in this read — devnet is shared with other builders&apos; test markets, and the public RPC rate-limits. Try refreshing in 15 seconds.</p>
-      ) : (
-        <div className="grid">
-          {recent.map((m) => (
-            <a key={m.id} href={`/market/${m.id}`} className="card" style={{ textDecoration: "none", color: "inherit" }}>
-              <h3>{m.name}</h3>
-              <p>YES <strong>{fmtPct(m.price)}</strong> · {fmtCountdown(m.secs)}</p>
-              <p className="muted small">Market #{m.id}</p>
-            </a>
-          ))}
-        </div>
-      )}
-      <p className="muted small">Devnet is a shared sandbox: this list includes other builders&apos; test markets. PartyMarkets parties are the ones in “My parties” or opened from a shared link.</p>
+      <div className="grid">
+        {demos.map((party) => (
+          <a key={`${party.kind}-${party.id}`} href={`/${party.kind}/${party.id}`} className="card" style={{ textDecoration: "none", color: "inherit" }}>
+            <span className="tag">{party.label}</span>
+            <h3>{party.name}</h3>
+            {party.price !== undefined && party.secs !== undefined ? (
+              <p>YES <strong>{fmtPct(party.price)}</strong> · {party.expired ? "expired" : fmtCountdown(party.secs)}</p>
+            ) : (
+              <p className="muted">Open the seeded party</p>
+            )}
+            <p className="muted small">#{party.id}</p>
+          </a>
+        ))}
+      </div>
+      <p className="muted small">These are seeded devnet examples, read by known PDA in one batched RPC call. Parties you create appear under “My parties” or open from their shared link.</p>
     </div>
   );
 }

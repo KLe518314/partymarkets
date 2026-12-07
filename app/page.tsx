@@ -52,7 +52,7 @@ export default function Home() {
       <h2>What it is not</h2>
       <p className="muted">
         No leverage, no perpetuals, no order book, no new AMM. No real money: devnet mUSDC only.
-        Resolution is manual today (the creator, with a public source and a dispute window) —
+        Resolution is manual today (the creator, with a public source; on-chain resolution is final) —
         an oracle adapter is the honest next step, listed in the README, not pretended to exist.
       </p>
     </div>
